@@ -307,8 +307,8 @@ export function computeRestrictorCharacteristics(design, context = DEFAULT_CONTE
   const vPlenumM3 = design.plenumVolumeRatio * vdM3;
   const vpOverVcyl = vPlenumM3 / vCylM3; // equals plenumVolumeRatio * cyl
 
-  // Firing overlap factor: 4-cyl has nearly continuous suction; 1-cyl is intermittent
-  const pulseSeverity = cyl === 1 ? 1.0 : cyl === 2 ? 0.65 : cyl === 3 ? 0.32 : 0.18;
+  // Firing overlap factor: uses arrangement pulseSeverity
+  const pulseSeverity = ctx.arrangement ? ctx.arrangement.pulseSeverity : (cyl === 1 ? 1.0 : cyl === 2 ? 0.65 : cyl === 3 ? 0.32 : 0.18);
   const pulseLoss = pulseSeverity * 0.14 * Math.exp(-0.28 * vpOverVcyl);
   const cdEffective = clamp(cdSteady * (1.0 - pulseLoss), 0.72, 0.985);
 
@@ -500,8 +500,26 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
       1.22
     );
 
+    // --- Forced Induction Boost & Manifold State ---
+    let prBoost = 1.0;
+    let tManifoldK = tChargeBaseK;
+    let parasiticPowerKw = 0.0;
+    const exhBackpressureMult = ctx.induction ? ctx.induction.exhBackpressureMult : 1.0;
+
+    if (ctx.induction && ctx.induction.id === 'turbo') {
+      const spool = clamp((rpm - 3200.0) / 2200.0, 0.0, 1.0);
+      prBoost = 1.0 + ctx.induction.maxBoostBar * spool;
+      const tCompOut = tChargeBaseK * (1.0 + (Math.pow(prBoost, (GAMMA_AIR - 1.0) / GAMMA_AIR) - 1.0) / 0.72);
+      tManifoldK = tCompOut - ctx.induction.intercoolerEffectiveness * (tCompOut - t0);
+    } else if (ctx.induction && ctx.induction.id === 'supercharger') {
+      const blowerEff = clamp((rpm - 2500.0) / 3000.0, 0.65, 1.0);
+      prBoost = 1.0 + ctx.induction.maxBoostBar * blowerEff;
+      const tBlowerOut = tChargeBaseK * (1.0 + (Math.pow(prBoost, (GAMMA_AIR - 1.0) / GAMMA_AIR) - 1.0) / 0.65);
+      tManifoldK = tBlowerOut - ctx.induction.intercoolerEffectiveness * (tBlowerOut - t0);
+    }
+
     // --- Coupled Restrictor <-> Engine Mass Flow Balance ---
-    const rhoPlenumBase = p0 / (GAS_R * tChargeBaseK);
+    const rhoPlenumBase = (p0 * prBoost) / (GAS_R * tManifoldK);
     const mDotDemandFree = veUnrestricted * rhoPlenumBase * vdM3 * (rpm / 120.0);
 
     // Fixed-point coupling with Venturi diffuser pressure recovery:
@@ -561,7 +579,7 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
     const etaIndicated = etaOtto * (1.0 - clamp(rpmHeatLossFactor + burnDurationPenalty, 0.10, 0.42));
 
     // Pumping work (intake vacuum loss + exhaust backpressure)
-    const pExhaustBack = p0 + 18000.0 * Math.pow((mDotAir * (1.0 + fuelAirRatio)) / 0.070, 2) * Math.pow(0.032 / exhDiamM, 4);
+    const pExhaustBack = p0 + 18000.0 * Math.pow((mDotAir * (1.0 + fuelAirRatio)) / 0.070, 2) * Math.pow(0.032 / exhDiamM, 4) * exhBackpressureMult;
     const pmepBar = (pExhaustBack - pPlenum) / 1e5; // positive means pumping loss
 
     // Indicated power & IMEP
@@ -581,8 +599,12 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
       0.0014 * meanPistonSpeed * meanPistonSpeed;
 
     const bmepBar = imepNetBar - fmepBar;
-    const brakeTorqueNm = (bmepBar * 1e5 * vdM3) / (4.0 * Math.PI);
-    const brakePowerKw = (brakeTorqueNm * rpm * 2.0 * Math.PI) / 60000.0;
+    if (ctx.induction && ctx.induction.id === 'supercharger') {
+      parasiticPowerKw = (ctx.induction.parasiticFraction * indicatedPowerW) / 1000.0;
+    }
+    const rawBrakePowerKw = (bmepBar * 1e5 * vdM3 * rpm * 2.0 * Math.PI) / (4.0 * Math.PI * 60000.0);
+    const brakePowerKw = Math.max(0.0, rawBrakePowerKw - parasiticPowerKw);
+    const brakeTorqueNm = rpm > 0 ? (brakePowerKw * 60000.0) / (rpm * 2.0 * Math.PI) : 0.0;
 
     // BSFC in g/kWh
     const bsfcGPerKwh = brakePowerKw > 0.5 ? (mDotFuel * 3.6e6) / brakePowerKw : 999.0;
@@ -590,7 +612,7 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
     // --- Knock Index (auto-ignition risk at this RPM) ---
     // Increases with effective compression temperature, bore flame path, intake pressure,
     // low RPM residence time; decreases with RON, charge cooling, and slight enrichment.
-    const tEndComp = tChargeBaseK * Math.pow(rcEff, 0.33);
+    const tEndComp = tManifoldK * Math.pow(rcEff, 0.33);
     const octaneMargin = (fuel.ron - 95.0) * 14.0; // E85 gives +140 K margin vs 95 RON
     const richKnockCool = Math.max(0.0, phi - 1.0) * 110.0;
     const rpmKnockRelief = 26.0 * Math.log(rpm / 3500.0);
@@ -670,10 +692,12 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
   const enduranceFuelKg = (avgBsfcGPerKwh * enduranceAvgPowerKw * enduranceHours) / 1000.0;
 
   // Engine mass estimate (kg)
-  const blockMassKg = 11.5 + 4.8 * cyl + 0.022 * design.displacementCc;
+  const baseBlock = ctx.arrangement ? ctx.arrangement.baseBlockMassKg : (11.5 + 4.8 * cyl);
+  const blockMassKg = baseBlock + 0.020 * design.displacementCc;
   const intakeMassKg = 0.45 + 0.42 * design.plenumVolumeRatio * (design.displacementCc / 600.0) + 0.0022 * cyl * design.runnerLengthMm;
   const exhaustMassKg = 0.8 + 0.0035 * cyl * design.exhaustLengthMm * (design.exhaustDiameterMm / 34.0);
-  const totalMassKg = blockMassKg + intakeMassKg + exhaustMassKg;
+  const addedInductionMass = ctx.induction ? ctx.induction.addedMassKg : 0.0;
+  const totalMassKg = blockMassKg + intakeMassKg + exhaustMassKg + addedInductionMass;
 
   const maxPistonSpeedMs = (2.0 * strokeM * rpmEnd) / 60.0;
 
@@ -684,6 +708,8 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
   const boreMinViolation = Math.max(0.0, 48.0 - boreMm) / 10.0;
   const boreMaxViolation = Math.max(0.0, boreMm - 104.0) / 15.0;
   const hardViolationLinear = pistonSpeedViolation + knockViolation + machViolation + boreMinViolation + boreMaxViolation;
+  const reliabilityPenalty = (ctx.induction ? (1.0 - ctx.induction.reliabilityScore) : 0.0) * 0.40
+    + (ctx.arrangement ? ctx.arrangement.vibrationFatiguePenalty : (cyl === 1 ? 0.08 : 0.02));
   const totalPenalty =
     pistonSpeedViolation * pistonSpeedViolation +
     knockViolation * knockViolation +
@@ -691,7 +717,8 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
     boreMinViolation * boreMinViolation +
     boreMaxViolation * boreMaxViolation +
     0.20 * hardViolationLinear +
-    plenumFillDelayScore;
+    plenumFillDelayScore +
+    reliabilityPenalty;
 
   // Multi-objective Formula Student scalar score (higher is better)
   const w = ctx.weights;
@@ -712,6 +739,8 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
     design: { ...design },
     geometry: {
       cylinders: cyl,
+      arrangement: ctx.arrangement ? ctx.arrangement.label : `${cyl}-Cylinder`,
+      induction: ctx.induction ? ctx.induction.label : 'Naturally Aspirated',
       boreMm,
       strokeMm,
       displacementCc: design.displacementCc,
@@ -722,6 +751,7 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
       rpmExhTune: Math.round(rpmExhTune),
       effectiveCR: rcEff,
       totalMassKg,
+      reliabilityScore: clamp(1.0 - reliabilityPenalty, 0.50, 0.99),
     },
     restrictor,
     metrics: {
