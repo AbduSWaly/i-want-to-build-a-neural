@@ -207,10 +207,27 @@ export function encodeDesignParams(params) {
 export function normalizeContext(context = {}) {
   const fuelId = context.fuelId || DEFAULT_CONTEXT.fuelId;
   const fuel = FUELS[fuelId] || FUELS.gasoline;
+  const cylinders = context.cylinders ?? DEFAULT_CONTEXT.cylinders;
+  const inductionId = context.inductionId || 'na';
+  const induction = INDUCTION_TYPES[inductionId] || INDUCTION_TYPES.na;
+
+  let arrangementId = context.arrangementId;
+  if (!arrangementId) {
+    if (cylinders === 1) arrangementId = 'single';
+    else if (cylinders === 2) arrangementId = 'parallel_twin_270';
+    else if (cylinders === 3) arrangementId = 'inline_3';
+    else arrangementId = 'inline_4';
+  }
+  const arrangement = CYLINDER_ARRANGEMENTS[arrangementId] || CYLINDER_ARRANGEMENTS.inline_4;
+
   return {
     restrictorMm: context.restrictorMm ?? fuel.defaultRestrictorMm,
     fuelId: fuel.id,
-    cylinders: context.cylinders ?? DEFAULT_CONTEXT.cylinders,
+    cylinders: arrangement.cylinders,
+    inductionId: induction.id,
+    induction,
+    arrangementId: arrangement.id,
+    arrangement,
     ambientPressurePa: context.ambientPressurePa ?? DEFAULT_CONTEXT.ambientPressurePa,
     ambientTempK: context.ambientTempK ?? DEFAULT_CONTEXT.ambientTempK,
     weights: {
