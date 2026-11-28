@@ -41,6 +41,100 @@ export const FUELS = {
   },
 };
 
+export const INDUCTION_TYPES = {
+  na: {
+    id: 'na',
+    label: 'Naturally Aspirated',
+    addedMassKg: 0.0,
+    intercoolerEffectiveness: 0.0,
+    maxBoostBar: 0.0,
+    parasiticFraction: 0.0,
+    exhBackpressureMult: 1.0,
+    reliabilityScore: 0.96,
+    throttleLagMs: 25,
+  },
+  turbo: {
+    id: 'turbo',
+    label: 'Turbocharged (Upstream Restrictor)',
+    addedMassKg: 7.2, // Turbo, manifold, wastegate, intercooler, piping, lines
+    intercoolerEffectiveness: 0.72,
+    maxBoostBar: 0.75, // 1.75 bar absolute manifold pressure
+    parasiticFraction: 0.0,
+    exhBackpressureMult: 2.1, // Exhaust backpressure from turbine restriction
+    reliabilityScore: 0.82, // Higher heat rejection & thermal fatigue risk
+    throttleLagMs: 140,
+  },
+  supercharger: {
+    id: 'supercharger',
+    label: 'Supercharged (Roots/Twin-Screw)',
+    addedMassKg: 8.5, // Blower, drive pulley, belt, tensioner, manifold
+    intercoolerEffectiveness: 0.65,
+    maxBoostBar: 0.60, // 1.60 bar absolute manifold pressure
+    parasiticFraction: 0.075, // Crank drive parasitic loss
+    exhBackpressureMult: 1.05,
+    reliabilityScore: 0.86,
+    throttleLagMs: 30,
+  },
+};
+
+export const CYLINDER_ARRANGEMENTS = {
+  single: {
+    id: 'single',
+    label: '1-Cyl Thumper',
+    cylinders: 1,
+    firingIntervalDeg: 720,
+    vibrationFatiguePenalty: 0.08,
+    aeroPackagingScore: 0.95,
+    pulseSeverity: 1.0,
+    minPlenumRatio: 3.2,
+    baseBlockMassKg: 16.5,
+  },
+  parallel_twin_270: {
+    id: 'parallel_twin_270',
+    label: '2-Cyl Parallel Twin (270°)',
+    cylinders: 2,
+    firingIntervalDeg: 270,
+    vibrationFatiguePenalty: 0.03,
+    aeroPackagingScore: 0.88,
+    pulseSeverity: 0.52,
+    minPlenumRatio: 2.2,
+    baseBlockMassKg: 21.0,
+  },
+  v_twin_90: {
+    id: 'v_twin_90',
+    label: '2-Cyl 90° V-Twin',
+    cylinders: 2,
+    firingIntervalDeg: 270,
+    vibrationFatiguePenalty: 0.015, // Inherent 100% primary balance
+    aeroPackagingScore: 0.82, // Rear cylinder exhaust heat & length
+    pulseSeverity: 0.54,
+    minPlenumRatio: 2.3,
+    baseBlockMassKg: 23.5,
+  },
+  inline_3: {
+    id: 'inline_3',
+    label: '3-Cyl Inline (240°)',
+    cylinders: 3,
+    firingIntervalDeg: 240,
+    vibrationFatiguePenalty: 0.025,
+    aeroPackagingScore: 0.80,
+    pulseSeverity: 0.30,
+    minPlenumRatio: 1.8,
+    baseBlockMassKg: 25.5,
+  },
+  inline_4: {
+    id: 'inline_4',
+    label: '4-Cyl Inline (180°)',
+    cylinders: 4,
+    firingIntervalDeg: 180,
+    vibrationFatiguePenalty: 0.02,
+    aeroPackagingScore: 0.68, // Wide block limits aerodynamic diffuser tunnels
+    pulseSeverity: 0.16,
+    minPlenumRatio: 1.6,
+    baseBlockMassKg: 30.5,
+  },
+};
+
 /**
  * Design parameter specification (14 continuous variables starting from restrictor).
  * Every parameter has physically grounded engineering bounds.
