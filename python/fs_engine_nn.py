@@ -620,7 +620,7 @@ def optimize_engine_nn(
     for u in samples:
         ev = evaluate_engine(decode_design(u), ctx, rpm_points=17)
         dataset.append((u, _extract_targets(ev), ev))
-        if ev["metrics"]["objective_score"] > best_eval["metrics"]["objective_score"]:
+        if _is_better(ev, best_eval):
             best_eval = ev
             best_u = list(u)
 
@@ -679,7 +679,7 @@ def optimize_engine_nn(
         for cu in candidates:
             ev = evaluate_engine(decode_design(cu), ctx, rpm_points=25)
             dataset.append((cu, _extract_targets(ev), ev))
-            if ev["metrics"]["objective_score"] > best_eval["metrics"]["objective_score"]:
+            if _is_better(ev, best_eval):
                 best_eval = ev
                 best_u = list(cu)
 
