@@ -76,6 +76,30 @@
       "created_at": "2026-11-28T12:23:14.645Z",
       "sender": "macOS",
       "is_cancelled": false
+    },
+    {
+      "id": "15166cfc-e1f9-467c-8d21-862b7059f1b2",
+      "role": "user",
+      "content": "I want you to run the optimizer and come up with the best solution and why. Consider also forced induction with its different types. Optimize not only for cylinder count but also arrangement. Determine how the engine efficiencies can be maximized reliably for the full endurance run",
+      "status": "pending",
+      "model": "gemini-3.8-flash-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-11-28T12:28:05.318Z",
+      "sender": "ios",
+      "is_cancelled": false
+    },
+    {
+      "id": "9962a771-edb6-4aab-a7f3-b55885ada6de",
+      "role": "agent",
+      "content": "Your weekly Google allowance for this model is used up.\nIt comes back in about 7 days.\nTwo ways to keep going now:\n- Pick another model in the app — each family has its own allowance, and the picker shows what's left.\n- Get more from Google: https://antigravity.google/g1-upgrade",
+      "status": "error",
+      "model": "gemini-3.8-flash-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": "15166cfc-e1f9-467c-8d21-862b7059f1b2",
+      "created_at": "2026-11-28T12:28:08.400Z",
+      "sender": "macOS",
+      "is_cancelled": false
     }
   ]
 }
