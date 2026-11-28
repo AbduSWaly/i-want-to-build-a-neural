@@ -724,6 +724,21 @@ function bindEvents() {
     resetToBaselineOnly();
   });
 
+  el('inductionSelect').addEventListener('change', (e) => {
+    state.context.inductionId = e.target.value;
+    state.context = normalizeContext(state.context);
+    resetToBaselineOnly();
+  });
+
+  el('arrangementSelect').addEventListener('change', (e) => {
+    state.context.arrangementId = e.target.value;
+    state.context = normalizeContext(state.context);
+    el('cylButtons').querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.cyl) === state.context.cylinders);
+    });
+    resetToBaselineOnly();
+  });
+
   el('restrictorInput').addEventListener('input', (e) => {
     state.context.restrictorMm = Number(e.target.value);
     updateRestrictorIdealHint();
@@ -736,7 +751,14 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       el('cylButtons').querySelectorAll('button').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
-      state.context.cylinders = Number(btn.dataset.cyl);
+      const cyl = Number(btn.dataset.cyl);
+      state.context.cylinders = cyl;
+      if (cyl === 1) state.context.arrangementId = 'single';
+      else if (cyl === 2) state.context.arrangementId = 'parallel_twin_270';
+      else if (cyl === 3) state.context.arrangementId = 'inline_3';
+      else state.context.arrangementId = 'inline_4';
+      el('arrangementSelect').value = state.context.arrangementId;
+      state.context = normalizeContext(state.context);
       resetToBaselineOnly();
     });
   });
