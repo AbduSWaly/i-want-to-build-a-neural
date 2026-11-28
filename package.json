@@ -1,0 +1,10 @@
+{
+  "name": "fs-engine-neural-optimizer",
+  "version": "1.0.0",
+  "description": "Neural network optimizer for Formula Student engine design starting from the intake restrictor",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs",
+    "optimize": "node src/cli.js"
+  }
+}
