@@ -535,6 +535,24 @@ function trainGeneratorPolicy(generator, surrogate, context, steps = 80, lr = 4e
 }
 
 /**
+ * Feasibility-first comparison: feasible designs strictly dominate infeasible ones;
+ * ties are broken by higher objectiveScore (or lower totalPenalty when both infeasible).
+ */
+export function isBetterEvaluation(cand, best) {
+  if (!best) return true;
+  const cm = cand.metrics;
+  const bm = best.metrics;
+  if (cm.feasible && !bm.feasible) return true;
+  if (!cm.feasible && bm.feasible) return false;
+  if (!cm.feasible && !bm.feasible) {
+    return cm.totalPenalty !== bm.totalPenalty
+      ? cm.totalPenalty < bm.totalPenalty
+      : cm.objectiveScore > bm.objectiveScore;
+  }
+  return cm.objectiveScore > bm.objectiveScore;
+}
+
+/**
  * Initialize a stateful Active Neural Engine Optimization session so callers
  * can step round-by-round (sync or async with live UI progress updates).
  */
@@ -566,7 +584,7 @@ export function createOptimizationSession(rawContext = {}, options = {}) {
     const design = decodeDesignVector(u);
     const ev = evaluateEngine(design, context, { rpmPoints: 17 });
     dataset.push({ u, y: extractSurrogateTargets(ev), evalResult: ev });
-    if (ev.metrics.objectiveScore > bestEval.metrics.objectiveScore) {
+    if (isBetterEvaluation(ev, bestEval)) {
       bestEval = ev;
       bestU = Float64Array.from(u);
     }
@@ -674,7 +692,7 @@ export function stepOptimizationRound(session) {
     const design = decodeDesignVector(cu);
     const ev = evaluateEngine(design, context, { rpmPoints: 25 });
     dataset.push({ u: Float64Array.from(cu), y: extractSurrogateTargets(ev), evalResult: ev });
-    if (ev.metrics.objectiveScore > session.bestEval.metrics.objectiveScore) {
+    if (isBetterEvaluation(ev, session.bestEval)) {
       session.bestEval = ev;
       session.bestU = Float64Array.from(cu);
     }
