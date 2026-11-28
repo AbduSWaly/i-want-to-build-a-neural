@@ -172,19 +172,21 @@ export function computeRestrictorCharacteristics(design, context = DEFAULT_CONTE
   const ld = design.throatLengthRatio;
   const cdThroatPenalty = 0.025 * Math.pow(ld - 0.22, 2) + (ld < 0.10 ? 0.015 * (0.10 - ld) / 0.10 : 0.0);
 
-  const cdSteady = clamp(0.968 - cdConvPenalty - cdThroatPenalty, 0.78, 0.975);
-
   // Diffuser half-angle optimum ~3.4-3.8 deg (7 deg included angle):
-  // > 4.5 deg causes rapid boundary layer stall & poor pressure recovery;
+  // > 4.2 deg causes boundary layer stall & poor pressure recovery + throat backpressure instability;
   // < 2.8 deg increases wall friction & length.
   const alphaD = design.diffuserAngleDeg;
   const stallExcess = Math.max(0.0, alphaD - 3.7);
   const frictionExcess = Math.max(0.0, 3.2 - alphaD);
   const cpr = clamp(
-    0.86 - 0.038 * stallExcess * stallExcess - 0.025 * frictionExcess * frictionExcess,
+    0.86 - 0.042 * stallExcess * stallExcess - 0.025 * frictionExcess * frictionExcess,
     0.35,
     0.88
   );
+
+  // Severe diffuser separation creates unsteady vortex shedding right downstream of the throat
+  const cdDiffuserStallPenalty = 0.0028 * stallExcess * stallExcess;
+  const cdSteady = clamp(0.968 - cdConvPenalty - cdThroatPenalty - cdDiffuserStallPenalty, 0.76, 0.975);
 
   // Plenum pulsation attenuation: unsteady suction pulls throat to choke early
   // when plenum/cylinder volume ratio is small (especially 1-cyl engines).
@@ -361,10 +363,11 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
     const exhScavenge = 0.08 * Math.exp(-0.5 * Math.pow((rpm - rpmExhTune) / sigmaE, 2));
 
     // Early/late IVC pumping impact across RPM
-    // Early IVC helps low RPM trapping; late IVC helps high RPM inertia filling
+    // Early IVC helps low RPM trapping; excessively late IVC (>55 deg) loses low/mid-range charge via backflow
     const rpmNorm = rpm / 10000.0;
     const ivcShift = (design.ivcDegAbdc - 45.0) / 30.0; // -0.67 .. +1.0
-    const ivcEffect = ivcShift * 0.09 * (rpmNorm - 0.72);
+    const lateBackflow = Math.max(0.0, design.ivcDegAbdc - 52.0) * 0.0042 * Math.max(0.0, 1.0 - rpmNorm * 0.85);
+    const ivcEffect = ivcShift * 0.09 * (rpmNorm - 0.72) - lateBackflow;
 
     // Runner & valve Mach flow-restriction loss (peak instantaneous intake velocity ~ 1.85 * meanPistonSpeed)
     const areaRatioRunner = (0.25 * Math.PI * boreM * boreM) / runnerAreaM2;
