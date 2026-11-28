@@ -443,11 +443,11 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
 
     // Ideal Otto thermal efficiency with finite burn & wall heat loss
     const etaOtto = 1.0 - Math.pow(rc, -(fuel.gammaComb - 1.0));
-    // Wall heat loss decreases at higher RPM and larger bore-to-stroke/volume ratio
-    const surfaceToVolPenalty = 0.045 * (0.075 / boreM);
+    // Wall heat loss decreases at higher RPM, increases with high CR (tight quench S/V ratio)
+    const surfaceToVolPenalty = 0.045 * (0.075 / boreM) + 0.014 * Math.max(0.0, rc - 11.8);
     const rpmHeatLossFactor = 0.145 * Math.pow(6000.0 / rpm, 0.28) + surfaceToVolPenalty;
     const burnDurationPenalty = 0.03 + 0.025 * Math.pow(boreM / 0.085, 1.2) / fuel.flameSpeedFactor;
-    const etaIndicated = etaOtto * (1.0 - clamp(rpmHeatLossFactor + burnDurationPenalty, 0.10, 0.38));
+    const etaIndicated = etaOtto * (1.0 - clamp(rpmHeatLossFactor + burnDurationPenalty, 0.10, 0.42));
 
     // Pumping work (intake vacuum loss + exhaust backpressure)
     const pExhaustBack = p0 + 18000.0 * Math.pow((mDotAir * (1.0 + fuelAirRatio)) / 0.070, 2) * Math.pow(0.032 / exhDiamM, 4);
@@ -532,8 +532,25 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
 
   const meanPowerKw = powerSum / numSteps;
   const meanTorqueNm = torqueSum / numSteps;
-  // Powerband integral normalized by RPM span (kW * 10kRPM equiv)
-  const powerbandScoreKw = meanPowerKw * ((rpmEnd - rpmStart) / 8000.0);
+  // Geared Formula Student Powerband Score: weights the track shift window [0.58*redline, redline]
+  // heavily alongside low-end launch/corner-exit response [3000, 0.58*redline]
+  const shiftFloorRpm = 0.58 * rpmEnd;
+  let upperPowSum = 0.0;
+  let upperCount = 0;
+  let lowerPowSum = 0.0;
+  let lowerCount = 0;
+  for (const pt of sweep) {
+    if (pt.rpm >= shiftFloorRpm) {
+      upperPowSum += Math.max(0.0, pt.powerKw);
+      upperCount++;
+    } else {
+      lowerPowSum += Math.max(0.0, pt.powerKw);
+      lowerCount++;
+    }
+  }
+  const upperMeanPow = upperCount > 0 ? upperPowSum / upperCount : meanPowerKw;
+  const lowerMeanPow = lowerCount > 0 ? lowerPowSum / lowerCount : meanPowerKw;
+  const powerbandScoreKw = 0.72 * upperMeanPow + 0.28 * lowerMeanPow;
   const avgBsfcGPerKwh = bsfcWeightSum > 0 ? bsfcValSum / bsfcWeightSum : 600.0;
 
   // Estimated 22 km Endurance fuel mass (average ~22 kW wheel-equivalent load over ~24 min)
@@ -555,12 +572,14 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
   const machViolation = Math.max(0.0, maxRunnerMach - 0.62) / 0.10;
   const boreMinViolation = Math.max(0.0, 48.0 - boreMm) / 10.0;
   const boreMaxViolation = Math.max(0.0, boreMm - 104.0) / 15.0;
+  const hardViolationLinear = pistonSpeedViolation + knockViolation + machViolation + boreMinViolation + boreMaxViolation;
   const totalPenalty =
     pistonSpeedViolation * pistonSpeedViolation +
     knockViolation * knockViolation +
     machViolation * machViolation +
     boreMinViolation * boreMinViolation +
     boreMaxViolation * boreMaxViolation +
+    0.20 * hardViolationLinear +
     plenumFillDelayScore;
 
   // Multi-objective Formula Student scalar score (higher is better)
@@ -576,7 +595,7 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
     w.efficiency * normEff +
     w.lightweight * normMass;
 
-  const objectiveScore = rawObjective - 0.35 * totalPenalty;
+  const objectiveScore = rawObjective - 1.25 * totalPenalty;
 
   return {
     design: { ...design },

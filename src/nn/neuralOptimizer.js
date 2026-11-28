@@ -318,11 +318,11 @@ export function surrogateLossAndGrad(yHat, context) {
     w.lightweight * massScore;
 
   // Smooth quadratic hinge penalties (matches engineModel.js limits)
-  const knockEx = Math.max(0.0, yHat[5] - 0.985) / 0.08;
-  const pistonEx = Math.max(0.0, (yHat[6] * 25.0 - 24.3) / 4.0);
-  const machEx = Math.max(0.0, (yHat[7] - 0.60) / 0.10);
+  const knockEx = Math.max(0.0, yHat[5] - 0.98) / 0.08;
+  const pistonEx = Math.max(0.0, (yHat[6] * 25.0 - 24.1) / 4.0);
+  const machEx = Math.max(0.0, (yHat[7] - 0.59) / 0.10);
 
-  const penalty = 0.40 * (knockEx * knockEx + pistonEx * pistonEx + machEx * machEx);
+  const penalty = 1.40 * (knockEx * knockEx + pistonEx * pistonEx + machEx * machEx);
   const loss = -rawObj + penalty;
 
   const dLoss = new Float64Array(8);
@@ -331,9 +331,9 @@ export function surrogateLossAndGrad(yHat, context) {
   dLoss[2] = 0.0;
   dLoss[3] = -w.efficiency;
   dLoss[4] = yHat[4] > 0.30 ? w.lightweight * (0.6 / (massNorm * massNorm)) : 0.0;
-  dLoss[5] = yHat[5] > 0.985 ? 0.80 * knockEx * (1.0 / 0.08) : 0.0;
-  dLoss[6] = yHat[6] * 25.0 > 24.3 ? 0.80 * pistonEx * (25.0 / 4.0) : 0.0;
-  dLoss[7] = yHat[7] > 0.60 ? 0.80 * machEx * (1.0 / 0.10) : 0.0;
+  dLoss[5] = yHat[5] > 0.98 ? 2.80 * knockEx * (1.0 / 0.08) : 0.0;
+  dLoss[6] = yHat[6] * 25.0 > 24.1 ? 2.80 * pistonEx * (25.0 / 4.0) : 0.0;
+  dLoss[7] = yHat[7] > 0.59 ? 2.80 * machEx * (1.0 / 0.10) : 0.0;
 
   return { loss, dLoss, predictedObj: -loss };
 }
