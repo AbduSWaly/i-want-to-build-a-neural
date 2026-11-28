@@ -24,7 +24,7 @@ export const FUELS = {
     ron: 98.0,
     hVap: 350.0e3, // J/kg
     cpMix: 1030.0, // J/(kg*K)
-    gammaComb: 1.30,
+    gammaComb: 1.275,
     flameSpeedFactor: 1.0,
   },
   e85: {
@@ -36,7 +36,7 @@ export const FUELS = {
     ron: 105.0,
     hVap: 840.0e3, // J/kg
     cpMix: 1120.0,
-    gammaComb: 1.315,
+    gammaComb: 1.29,
     flameSpeedFactor: 1.12,
   },
 };
@@ -154,7 +154,7 @@ export function computeRestrictorCharacteristics(design, context) {
   const ld = design.throatLengthRatio;
   const cdThroatPenalty = 0.025 * Math.pow(ld - 0.22, 2) + (ld < 0.10 ? 0.015 * (0.10 - ld) / 0.10 : 0.0);
 
-  const cdSteady = clamp(0.978 - cdConvPenalty - cdThroatPenalty, 0.80, 0.985);
+  const cdSteady = clamp(0.968 - cdConvPenalty - cdThroatPenalty, 0.78, 0.975);
 
   // Diffuser half-angle optimum ~3.4-3.8 deg (7 deg included angle):
   // > 4.5 deg causes rapid boundary layer stall & poor pressure recovery;
