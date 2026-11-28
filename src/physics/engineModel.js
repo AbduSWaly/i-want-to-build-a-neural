@@ -110,18 +110,35 @@ export function encodeDesignParams(params) {
   return u;
 }
 
+export function normalizeContext(context = {}) {
+  const fuelId = context.fuelId || DEFAULT_CONTEXT.fuelId;
+  const fuel = FUELS[fuelId] || FUELS.gasoline;
+  return {
+    restrictorMm: context.restrictorMm ?? fuel.defaultRestrictorMm,
+    fuelId: fuel.id,
+    cylinders: context.cylinders ?? DEFAULT_CONTEXT.cylinders,
+    ambientPressurePa: context.ambientPressurePa ?? DEFAULT_CONTEXT.ambientPressurePa,
+    ambientTempK: context.ambientTempK ?? DEFAULT_CONTEXT.ambientTempK,
+    weights: {
+      ...DEFAULT_CONTEXT.weights,
+      ...(context.weights || {}),
+    },
+  };
+}
+
 /**
  * Baseline reference engine design for comparison (unoptimized FSAE 600cc-style setup).
  */
 export function getBaselineDesign(context = DEFAULT_CONTEXT) {
-  const cyl = context.cylinders || 4;
+  const ctx = normalizeContext(context);
+  const cyl = ctx.cylinders;
   return {
     convergentAngleDeg: 18.0,
     diffuserAngleDeg: 5.5,
     throatLengthRatio: 0.40,
     displacementCc: cyl === 1 ? 450.0 : cyl === 2 ? 550.0 : 599.0,
     boreStrokeRatio: cyl === 1 ? 1.32 : 1.40,
-    compressionRatio: context.fuelId === 'e85' ? 12.8 : 11.4,
+    compressionRatio: ctx.fuelId === 'e85' ? 12.8 : 11.4,
     plenumVolumeRatio: 2.2,
     runnerLengthMm: 270.0,
     runnerDiameterMm: cyl === 1 ? 42.0 : 34.0,
@@ -140,8 +157,9 @@ export function getBaselineDesign(context = DEFAULT_CONTEXT) {
  * - pulsation attenuation factor (multi-cylinder / plenum smoothing)
  * - theoretical & effective choked mass flow ceiling (kg/s)
  */
-export function computeRestrictorCharacteristics(design, context) {
-  const drM = context.restrictorMm * 1e-3;
+export function computeRestrictorCharacteristics(design, context = DEFAULT_CONTEXT) {
+  const ctx = normalizeContext(context);
+  const drM = ctx.restrictorMm * 1e-3;
   const areaThroat = 0.25 * Math.PI * drM * drM;
 
   // Convergent angle optimum ~14-16 deg: sharp angle causes vena contracta,
@@ -170,7 +188,7 @@ export function computeRestrictorCharacteristics(design, context) {
 
   // Plenum pulsation attenuation: unsteady suction pulls throat to choke early
   // when plenum/cylinder volume ratio is small (especially 1-cyl engines).
-  const cyl = context.cylinders;
+  const cyl = ctx.cylinders;
   const vdM3 = design.displacementCc * 1e-6;
   const vCylM3 = vdM3 / cyl;
   const vPlenumM3 = design.plenumVolumeRatio * vdM3;
@@ -186,13 +204,13 @@ export function computeRestrictorCharacteristics(design, context) {
     Math.sqrt(GAMMA_AIR / GAS_R) *
     Math.pow(2.0 / (GAMMA_AIR + 1.0), (GAMMA_AIR + 1.0) / (2.0 * (GAMMA_AIR - 1.0)));
 
-  const mDotIdeal = areaThroat * (context.ambientPressurePa / Math.sqrt(context.ambientTempK)) * psiMax;
+  const mDotIdeal = areaThroat * (ctx.ambientPressurePa / Math.sqrt(ctx.ambientTempK)) * psiMax;
   const mDotChoked = cdEffective * mDotIdeal;
 
   // Approximate Venturi exit diameter (to match plenum inlet) and diffuser length
-  const exitDiamMm = Math.max(context.restrictorMm * 2.2, Math.min(60.0, design.runnerDiameterMm * 1.25));
+  const exitDiamMm = Math.max(ctx.restrictorMm * 2.2, Math.min(60.0, design.runnerDiameterMm * 1.25));
   const radDiff = (alphaD * Math.PI) / 180.0;
-  const diffuserLengthMm = (0.5 * (exitDiamMm - context.restrictorMm)) / Math.max(0.02, Math.tan(radDiff));
+  const diffuserLengthMm = (0.5 * (exitDiamMm - ctx.restrictorMm)) / Math.max(0.02, Math.tan(radDiff));
 
   return {
     throatAreaMm2: areaThroat * 1e6,
@@ -245,13 +263,14 @@ function solveThroatMach(flowRatio) {
  * @param {object} [options] - Optional settings (e.g. rpmPoints)
  */
 export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) {
-  const fuel = FUELS[context.fuelId] || FUELS.gasoline;
-  const cyl = context.cylinders || 4;
-  const p0 = context.ambientPressurePa || 101325.0;
-  const t0 = context.ambientTempK || 298.15;
+  const ctx = normalizeContext(context);
+  const fuel = FUELS[ctx.fuelId];
+  const cyl = ctx.cylinders;
+  const p0 = ctx.ambientPressurePa;
+  const t0 = ctx.ambientTempK;
 
   // 1. Restrictor first!
-  const restrictor = computeRestrictorCharacteristics(design, context);
+  const restrictor = computeRestrictorCharacteristics(design, ctx);
 
   // 2. Cylinder geometry from displacement & bore/stroke
   const vdM3 = design.displacementCc * 1e-6;
@@ -347,20 +366,22 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
     const ivcShift = (design.ivcDegAbdc - 45.0) / 30.0; // -0.67 .. +1.0
     const ivcEffect = ivcShift * 0.09 * (rpmNorm - 0.72);
 
-    // Runner & valve Mach flow-restriction loss (Taylor Mach index Z)
+    // Runner & valve Mach flow-restriction loss (peak instantaneous intake velocity ~ 1.85 * meanPistonSpeed)
     const areaRatioRunner = (0.25 * Math.PI * boreM * boreM) / runnerAreaM2;
-    const machRunner = (meanPistonSpeed * areaRatioRunner) / speedOfSoundIn;
+    const machRunner = (1.85 * meanPistonSpeed * areaRatioRunner) / speedOfSoundIn;
     const areaRatioValve = (0.25 * Math.PI * boreM * boreM) / (intakeValveCurtainM2 * 0.62);
-    const machValve = (meanPistonSpeed * areaRatioValve) / speedOfSoundIn;
+    const machValve = (1.85 * meanPistonSpeed * areaRatioValve) / speedOfSoundIn;
 
-    const runnerChokeLoss = 0.32 * Math.pow(Math.max(0.0, machRunner - 0.42), 2);
-    const valveChokeLoss = 0.28 * Math.pow(Math.max(0.0, machValve - 0.48), 2);
+    const runnerChokeLoss = 0.36 * Math.pow(Math.max(0.0, machRunner - 0.48), 2);
+    const valveChokeLoss = 0.28 * Math.pow(Math.max(0.0, machValve - 0.56), 2);
+    // Oversized runners have sluggish gas velocity -> weak tumble/swirl & ram wave energy
+    const lowVelPenalty = 0.55 * Math.pow(Math.max(0.0, 0.16 - machRunner), 2);
 
     // Friction along long narrow intake runner
-    const runnerFrictionLoss = 0.008 * (runnerLenM / runnerDiamM) * Math.pow(machRunner, 1.5);
+    const runnerFrictionLoss = 0.005 * (runnerLenM / runnerDiamM) * Math.pow(machRunner, 1.5);
 
     const veUnrestricted = clamp(
-      0.86 + ramPrimary + ramHarmonic + exhScavenge + ivcEffect - runnerChokeLoss - valveChokeLoss - runnerFrictionLoss,
+      0.86 + ramPrimary + ramHarmonic + exhScavenge + ivcEffect - runnerChokeLoss - valveChokeLoss - runnerFrictionLoss - lowVelPenalty,
       0.45,
       1.22
     );
@@ -540,7 +561,7 @@ export function evaluateEngine(design, context = DEFAULT_CONTEXT, options = {}) 
     plenumFillDelayScore;
 
   // Multi-objective Formula Student scalar score (higher is better)
-  const w = context.weights || DEFAULT_CONTEXT.weights;
+  const w = ctx.weights;
   const normPowerband = powerbandScoreKw / 55.0;
   const normPeakPower = peakPowerKw / 65.0;
   const normEff = 320.0 / Math.max(200.0, avgBsfcGPerKwh);
