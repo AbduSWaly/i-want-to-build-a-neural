@@ -535,19 +535,13 @@ function trainGeneratorPolicy(generator, surrogate, context, steps = 80, lr = 4e
 }
 
 /**
- * Full Active Neural Network Engine Optimization Pipeline.
- *
- * Returns:
- *  - baseline: baseline physics evaluation
- *  - best: verified optimal engine evaluation
- *  - history: per-round optimization trajectory & losses
- *  - modelStats: architecture parameter counts, dataset size, surrogate RMSE
- *  - surrogate, generator: trained neural networks for live inference
+ * Initialize a stateful Active Neural Engine Optimization session so callers
+ * can step round-by-round (sync or async with live UI progress updates).
  */
-export function runNeuralEngineOptimization(rawContext = {}, options = {}) {
+export function createOptimizationSession(rawContext = {}, options = {}) {
   const context = normalizeContext(rawContext);
   const seed = options.seed ?? 2026;
-  const initialSamples = options.initialSamples ?? 180;
+  const initialSamples = options.initialSamples ?? 160;
   const activeRounds = options.activeRounds ?? 5;
   const surrogateEpochsInit = options.surrogateEpochsInit ?? 75;
   const surrogateEpochsRefine = options.surrogateEpochsRefine ?? 35;
@@ -556,12 +550,10 @@ export function runNeuralEngineOptimization(rawContext = {}, options = {}) {
   const rng = createRng(seed);
   const tStart = Date.now();
 
-  // 0. Baseline evaluation
   const baselineDesign = getBaselineDesign(context);
   const baselineEval = evaluateEngine(baselineDesign, context);
   const baselineU = encodeDesignParams(baselineDesign);
 
-  // 1. Initial Latin Hypercube exploration + baseline seed
   const dataset = [];
   const lhsSamples = latinHypercubeSample(initialSamples, NUM_DESIGN_PARAMS, rng);
   lhsSamples[0] = Float64Array.from(baselineU);
@@ -580,7 +572,6 @@ export function runNeuralEngineOptimization(rawContext = {}, options = {}) {
     }
   }
 
-  // 2. Instantiate Neural Surrogate S_phi and Neural Policy Generator G_theta
   const surrogate = new MLP(
     [NUM_DESIGN_PARAMS, 64, 64, 32, 8],
     ['silu', 'silu', 'silu', 'linear'],
@@ -592,7 +583,6 @@ export function runNeuralEngineOptimization(rawContext = {}, options = {}) {
     seed + 2
   );
 
-  const history = [];
   const surrogateLosses = trainSurrogateEpochs(
     surrogate,
     dataset,
@@ -602,116 +592,128 @@ export function runNeuralEngineOptimization(rawContext = {}, options = {}) {
     rng
   );
 
-  history.push({
-    round: 0,
-    phase: 'LHS Exploration + Initial Surrogate Fit',
-    datasetSize: dataset.length,
-    surrogateMse: surrogateLosses[surrogateLosses.length - 1],
-    generatorLoss: null,
-    bestScore: bestEval.metrics.objectiveScore,
-    peakPowerKw: bestEval.metrics.peakPowerKw,
-    powerbandScoreKw: bestEval.metrics.powerbandScoreKw,
-    avgBsfcGPerKwh: bestEval.metrics.avgBsfcGPerKwh,
-    totalMassKg: bestEval.geometry.totalMassKg,
-    feasible: bestEval.metrics.feasible,
-  });
-
-  if (options.onProgress) {
-    options.onProgress(history[history.length - 1], bestEval);
-  }
-
-  // 3. Active Neural Surrogate + Policy Optimization Rounds
-  for (let r = 1; r <= activeRounds; r++) {
-    const candidatesU = [];
-
-    // 3a. Train Neural Generator Policy G_theta(c) -> u* through frozen surrogate
-    const genRes = trainGeneratorPolicy(generator, surrogate, context, 65, 3.5e-3, rng);
-    candidatesU.push(genRes.u);
-
-    // 3b. Multi-start Surrogate Gradient Ascent (backprop to design vector u)
-    // Sort dataset to seed from top feasible performers + random restarts
-    const sorted = [...dataset].sort(
-      (a, b) => b.evalResult.metrics.objectiveScore - a.evalResult.metrics.objectiveScore
-    );
-
-    for (let s = 0; s < multiStarts; s++) {
-      let startU;
-      if (s === 0) {
-        startU = bestU;
-      } else if (s === 1) {
-        startU = genRes.u;
-      } else if (s < 5 && s < sorted.length) {
-        // Perturbed top historical samples
-        startU = new Float64Array(NUM_DESIGN_PARAMS);
-        for (let d = 0; d < NUM_DESIGN_PARAMS; d++) {
-          startU[d] = Math.max(0.02, Math.min(0.98, sorted[s].u[d] + (rng() - 0.5) * 0.12));
-        }
-      } else {
-        startU = new Float64Array(NUM_DESIGN_PARAMS);
-        for (let d = 0; d < NUM_DESIGN_PARAMS; d++) {
-          startU[d] = 0.1 + 0.8 * rng();
-        }
-      }
-      const opt = optimizeViaSurrogateGradients(surrogate, startU, context, 95, 0.075);
-      candidatesU.push(opt.u);
-    }
-
-    // Also include local neural-guided perturbations around best candidate for fine active sampling
-    for (let p = 0; p < 8; p++) {
-      const pert = new Float64Array(NUM_DESIGN_PARAMS);
-      const scale = 0.08 * Math.pow(0.72, r - 1);
-      for (let d = 0; d < NUM_DESIGN_PARAMS; d++) {
-        pert[d] = Math.max(0.0, Math.min(1.0, bestU[d] + randn(rng) * scale));
-      }
-      candidatesU.push(pert);
-    }
-
-    // 3c. Verify all candidates against the exact 1D physics solver & add to active dataset
-    for (const cu of candidatesU) {
-      const design = decodeDesignVector(cu);
-      const ev = evaluateEngine(design, context, { rpmPoints: 25 });
-      dataset.push({ u: Float64Array.from(cu), y: extractSurrogateTargets(ev), evalResult: ev });
-      if (ev.metrics.objectiveScore > bestEval.metrics.objectiveScore) {
-        bestEval = ev;
-        bestU = Float64Array.from(cu);
-      }
-    }
-
-    // 3d. Fine-tune neural surrogate on newly enriched active dataset
-    const refineLosses = trainSurrogateEpochs(
-      surrogate,
-      dataset,
-      surrogateEpochsRefine,
-      24,
-      2.2e-3,
-      rng
-    );
-
-    const entry = {
-      round: r,
-      phase: `Active Neural Round ${r}`,
+  const history = [
+    {
+      round: 0,
+      phase: 'LHS Exploration + Initial Surrogate Fit',
       datasetSize: dataset.length,
-      surrogateMse: refineLosses[refineLosses.length - 1],
-      generatorLoss: genRes.losses[genRes.losses.length - 1],
+      surrogateMse: surrogateLosses[surrogateLosses.length - 1],
+      generatorLoss: null,
       bestScore: bestEval.metrics.objectiveScore,
       peakPowerKw: bestEval.metrics.peakPowerKw,
       powerbandScoreKw: bestEval.metrics.powerbandScoreKw,
       avgBsfcGPerKwh: bestEval.metrics.avgBsfcGPerKwh,
       totalMassKg: bestEval.geometry.totalMassKg,
       feasible: bestEval.metrics.feasible,
-    };
-    history.push(entry);
+    },
+  ];
 
-    if (options.onProgress) {
-      options.onProgress(entry, bestEval);
+  return {
+    context,
+    options: { activeRounds, surrogateEpochsRefine, multiStarts },
+    rng,
+    tStart,
+    baselineDesign,
+    dataset,
+    surrogate,
+    generator,
+    bestEval,
+    bestU,
+    history,
+    currentRound: 0,
+  };
+}
+
+/**
+ * Advance one Active Neural Surrogate + Generator Policy optimization round.
+ */
+export function stepOptimizationRound(session) {
+  session.currentRound += 1;
+  const r = session.currentRound;
+  const { context, dataset, surrogate, generator, rng, options } = session;
+
+  const candidatesU = [];
+  const genRes = trainGeneratorPolicy(generator, surrogate, context, 65, 3.5e-3, rng);
+  candidatesU.push(genRes.u);
+
+  const sorted = [...dataset].sort(
+    (a, b) => b.evalResult.metrics.objectiveScore - a.evalResult.metrics.objectiveScore
+  );
+
+  for (let s = 0; s < options.multiStarts; s++) {
+    let startU;
+    if (s === 0) {
+      startU = session.bestU;
+    } else if (s === 1) {
+      startU = genRes.u;
+    } else if (s < 5 && s < sorted.length) {
+      startU = new Float64Array(NUM_DESIGN_PARAMS);
+      for (let d = 0; d < NUM_DESIGN_PARAMS; d++) {
+        startU[d] = Math.max(0.02, Math.min(0.98, sorted[s].u[d] + (rng() - 0.5) * 0.12));
+      }
+    } else {
+      startU = new Float64Array(NUM_DESIGN_PARAMS);
+      for (let d = 0; d < NUM_DESIGN_PARAMS; d++) {
+        startU[d] = 0.1 + 0.8 * rng();
+      }
+    }
+    const opt = optimizeViaSurrogateGradients(surrogate, startU, context, 95, 0.075);
+    candidatesU.push(opt.u);
+  }
+
+  for (let p = 0; p < 8; p++) {
+    const pert = new Float64Array(NUM_DESIGN_PARAMS);
+    const scale = 0.08 * Math.pow(0.72, r - 1);
+    for (let d = 0; d < NUM_DESIGN_PARAMS; d++) {
+      pert[d] = Math.max(0.0, Math.min(1.0, session.bestU[d] + randn(rng) * scale));
+    }
+    candidatesU.push(pert);
+  }
+
+  for (const cu of candidatesU) {
+    const design = decodeDesignVector(cu);
+    const ev = evaluateEngine(design, context, { rpmPoints: 25 });
+    dataset.push({ u: Float64Array.from(cu), y: extractSurrogateTargets(ev), evalResult: ev });
+    if (ev.metrics.objectiveScore > session.bestEval.metrics.objectiveScore) {
+      session.bestEval = ev;
+      session.bestU = Float64Array.from(cu);
     }
   }
 
-  // Final high-resolution 25-point RPM sweep evaluation for both baseline and best
+  const refineLosses = trainSurrogateEpochs(
+    surrogate,
+    dataset,
+    options.surrogateEpochsRefine,
+    24,
+    2.2e-3,
+    rng
+  );
+
+  const entry = {
+    round: r,
+    phase: `Active Neural Round ${r}`,
+    datasetSize: dataset.length,
+    surrogateMse: refineLosses[refineLosses.length - 1],
+    generatorLoss: genRes.losses[genRes.losses.length - 1],
+    bestScore: session.bestEval.metrics.objectiveScore,
+    peakPowerKw: session.bestEval.metrics.peakPowerKw,
+    powerbandScoreKw: session.bestEval.metrics.powerbandScoreKw,
+    avgBsfcGPerKwh: session.bestEval.metrics.avgBsfcGPerKwh,
+    totalMassKg: session.bestEval.geometry.totalMassKg,
+    feasible: session.bestEval.metrics.feasible,
+  };
+  session.history.push(entry);
+  return entry;
+}
+
+/**
+ * Finalize session with 29-point high-res RPM sweep and surrogate accuracy metrics.
+ */
+export function finalizeOptimizationSession(session) {
+  const { context, baselineDesign, bestEval, bestU, history, dataset, surrogate, generator, tStart } = session;
   const finalBaseline = evaluateEngine(baselineDesign, context, { rpmPoints: 29 });
   const finalBest = evaluateEngine(bestEval.design, context, { rpmPoints: 29 });
 
-  // Compute surrogate prediction accuracy (RMSE on last 40 active samples)
   let mseCheck = 0.0;
   const checkCount = Math.min(40, dataset.length);
   for (let i = dataset.length - checkCount; i < dataset.length; i++) {
@@ -740,4 +742,43 @@ export function runNeuralEngineOptimization(rawContext = {}, options = {}) {
     surrogate,
     generator,
   };
+}
+
+/**
+ * Synchronous Active Neural Engine Optimization Pipeline.
+ */
+export function runNeuralEngineOptimization(rawContext = {}, options = {}) {
+  const session = createOptimizationSession(rawContext, options);
+  if (options.onProgress) {
+    options.onProgress(session.history[0], session.bestEval);
+  }
+  for (let r = 1; r <= session.options.activeRounds; r++) {
+    const entry = stepOptimizationRound(session);
+    if (options.onProgress) {
+      options.onProgress(entry, session.bestEval);
+    }
+  }
+  return finalizeOptimizationSession(session);
+}
+
+/**
+ * Non-blocking async pipeline yielding to the browser event loop between rounds
+ * so charts and CAD schematics animate smoothly in real time.
+ */
+export async function runNeuralEngineOptimizationAsync(rawContext = {}, options = {}) {
+  const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 16));
+  const session = createOptimizationSession(rawContext, options);
+  if (options.onProgress) {
+    options.onProgress(session.history[0], session.bestEval, session);
+  }
+  await yieldFrame();
+
+  for (let r = 1; r <= session.options.activeRounds; r++) {
+    const entry = stepOptimizationRound(session);
+    if (options.onProgress) {
+      options.onProgress(entry, session.bestEval, session);
+    }
+    await yieldFrame();
+  }
+  return finalizeOptimizationSession(session);
 }
