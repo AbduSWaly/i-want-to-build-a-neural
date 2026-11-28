@@ -694,6 +694,54 @@ async function runArchitectureComparison() {
   state.isRunning = false;
 }
 
+async function runMasterStudyUI() {
+  if (state.isRunning) return;
+  state.isRunning = true;
+  el('btnOptimize').disabled = true;
+  el('btnCompare').disabled = true;
+  el('btnMasterStudy').disabled = true;
+  const pill = el('statusPill');
+  pill.className = 'status-pill status-running';
+  pill.textContent = 'Loading 13-Architecture Master Study...';
+
+  try {
+    const resp = await fetch('./study_results.json');
+    const data = await resp.json();
+    const tbody = el('compareTable').querySelector('tbody');
+    tbody.innerHTML = '';
+
+    data.forEach((r, idx) => {
+      const tr = document.createElement('tr');
+      if (idx === 0) tr.className = 'best-row';
+      tr.innerHTML = `
+        <td><strong>#${idx + 1}</strong> ${r.name}</td>
+        <td>${r.peakPowerKw.toFixed(1)} kW (${r.peakPowerHp.toFixed(0)} HP)</td>
+        <td>${r.powerbandScoreKw.toFixed(1)} kW</td>
+        <td>${r.peakTorqueNm.toFixed(1)} N·m</td>
+        <td>${r.displacementCc.toFixed(0)}cc · ${r.boreMm.toFixed(1)}×${r.strokeMm.toFixed(1)}</td>
+        <td>${r.plenumVolumeRatio.toFixed(2)}×Vd (${r.plenumVolumeLiters.toFixed(2)}L)</td>
+        <td>CR ${r.compressionRatio.toFixed(1)} · ${r.runnerLengthMm.toFixed(0)}×Ø${r.runnerDiameterMm.toFixed(1)}</td>
+        <td>${r.avgBsfcGPerKwh.toFixed(0)} g/kWh (${r.enduranceFuelKg.toFixed(2)}kg)</td>
+        <td>${r.totalMassKg.toFixed(1)} kg</td>
+        <td>${r.powerToWeightKwKg.toFixed(2)} kW/kg</td>
+        <td><strong>${r.score.toFixed(3)}</strong></td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    el('comparePanel').classList.remove('hidden');
+    pill.className = 'status-pill status-ready';
+    pill.textContent = `Master Study Loaded: #1 Winner ${data[0].name}`;
+  } catch (err) {
+    pill.textContent = 'Study load error';
+  } finally {
+    el('btnOptimize').disabled = false;
+    el('btnCompare').disabled = false;
+    el('btnMasterStudy').disabled = false;
+    state.isRunning = false;
+  }
+}
+
 function exportDesignJson() {
   if (!state.currentEval) return;
   const payload = {

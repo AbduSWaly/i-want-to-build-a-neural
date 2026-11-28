@@ -64,6 +64,18 @@
       "created_at": "2026-11-28T12:16:48.855Z",
       "sender": "ios",
       "is_cancelled": false
+    },
+    {
+      "id": "c231f56f-3a6d-4a9e-8a00-1a0e61a822d9",
+      "role": "agent",
+      "content": "Your weekly Google allowance for this model is used up.\nIt comes back in about 7 days.\nTwo ways to keep going now:\n- Pick another model in the app — each family has its own allowance, and the picker shows what's left.\n- Get more from Google: https://antigravity.google/g1-upgrade",
+      "status": "error",
+      "model": "gemini-3.8-flash-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": "bb86480a-eb7a-4fb3-a5d8-e753e5aeba10",
+      "created_at": "2026-11-28T12:23:14.645Z",
+      "sender": "macOS",
+      "is_cancelled": false
     }
   ]
 }
