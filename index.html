@@ -54,7 +54,25 @@
             </div>
           </div>
           <div class="form-group">
-            <label>Cylinder Configuration</label>
+            <label for="inductionSelect">Induction System</label>
+            <select id="inductionSelect">
+              <option value="na" selected>Naturally Aspirated (NA)</option>
+              <option value="turbo">Turbocharged (Upstream Restrictor)</option>
+              <option value="supercharger">Supercharged (Roots/Twin-Screw)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="arrangementSelect">Cylinder Arrangement</label>
+            <select id="arrangementSelect">
+              <option value="single">1-Cylinder Thumper (720°)</option>
+              <option value="parallel_twin_270">2-Cylinder Parallel Twin (270° Crossplane)</option>
+              <option value="v_twin_90">2-Cylinder 90° V-Twin (Primary Balanced)</option>
+              <option value="inline_3">3-Cylinder Inline (240°)</option>
+              <option value="inline_4" selected>4-Cylinder Inline (180° Flat Plane)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Quick Cylinder Count</label>
             <div class="segmented" id="cylButtons">
               <button type="button" data-cyl="1">1-Cyl</button>
               <button type="button" data-cyl="2">2-Cyl</button>
