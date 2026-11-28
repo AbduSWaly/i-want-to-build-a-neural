@@ -398,6 +398,7 @@ def evaluate_engine(design: Dict[str, float], ctx: EngineContext, rpm_points: in
             "max_knock_index": max_knock,
             "max_piston_speed_ms": max_up,
             "max_runner_mach": max_mach,
+            "total_penalty": penalty,
             "feasible": v_up == 0 and v_knock == 0 and v_mach == 0 and v_bmin == 0 and v_bmax == 0,
             "objective_score": score,
         },
@@ -576,6 +577,18 @@ def _surrogate_loss_grad(y_hat: List[float], ctx: EngineContext) -> Tuple[float,
         2.80 * m_ex / 0.10 if y_hat[7] > 0.59 else 0.0,
     ]
     return loss, d_loss
+
+
+def _is_better(cand: Dict[str, object], best: Dict[str, object]) -> bool:
+    cm = cand["metrics"]
+    bm = best["metrics"]
+    if cm["feasible"] and not bm["feasible"]:
+        return True
+    if not cm["feasible"] and bm["feasible"]:
+        return False
+    if not cm["feasible"] and not bm["feasible"]:
+        return cm["total_penalty"] < bm["total_penalty"]
+    return cm["objective_score"] > bm["objective_score"]
 
 
 def optimize_engine_nn(
