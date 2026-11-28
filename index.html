@@ -256,6 +256,44 @@
             </table>
           </div>
         </section>
+
+        <!-- Formula Student Powertrain Engineering Dossier & Design Theory -->
+        <section class="panel fs-dossier-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Formula Student Powertrain Engineering Dossier</h2>
+              <p class="panel-sub">Expert design rationale: How the restrictor fundamentally inverts conventional engine design.</p>
+            </div>
+          </div>
+          <div class="dossier-grid">
+            <article class="dossier-card">
+              <h3>1. The Inverted Restrictor Paradigm</h3>
+              <p>In unrestricted race engines (F1, MotoGP), power scales with RPM ($P \propto N \cdot V_d$). In Formula Student, the 20 mm circular orifice (19 mm for E85) is an absolute physical barrier. Once Mach 1.0 is reached at the throat, mass flow is completely locked:</p>
+              <div class="dossier-formula">&dot;m<sub>choked</sub> = A* &middot; (P<sub>0</sub> / &radic;T<sub>0</sub>) &middot; &radic;(&gamma;/R) &middot; [2/(&gamma;+1)]<sup>(&gamma;+1)/(2(&gamma;-1))</sup> &asymp; 71.5 g/s</div>
+              <p>At 71.5 g/s of air and stoichiometric/slightly rich &phi; &asymp; 1.10, fuel energy release cannot exceed ~233 kW. At ~30% brake thermal efficiency, <strong>maximum naturally aspirated power is physically capped at ~68–72 kW (~91–96 HP)</strong>. Beyond choke RPM, power plateaus flat and torque drops hyperbolically (&tau; &propto; P<sub>max</sub> / &omega;).</p>
+            </article>
+
+            <article class="dossier-card">
+              <h3>2. Diffuser Pressure Recovery (C<sub>pr</sub>) &amp; Stall</h3>
+              <p>The biggest performance killer in amateur FSAE intake designs is diffuser stall. At the throat, kinetic energy is huge ($M = 1.0, P \approx 0.528 P_0$). The diffuser must convert this velocity back into static pressure inside the plenum:</p>
+              <div class="dossier-formula">C<sub>pr</sub> = (P<sub>plenum</sub> - P<sub>throat</sub>) / (P<sub>0</sub> - P<sub>throat</sub>)</div>
+              <p>If the diffuser half-angle exceeds <strong>4.2°–4.5°</strong> (included angle &gt; 9°), the adverse pressure gradient causes the boundary layer to separate (diffuser stall). C<sub>pr</sub> collapses from ~0.85 to &lt;0.50, causing catastrophic plenum vacuum, sky-high pumping work ($PMEP$), and loss of 8–15 kW.</p>
+            </article>
+
+            <article class="dossier-card">
+              <h3>3. Plenum Capacitance vs. Firing Pulses</h3>
+              <p>A 4-cylinder engine gulps air every 180° of crank angle, creating nearly continuous suction through the restrictor. An optimal plenum is <strong>1.8&times; to 2.4&times; V<sub>d</sub></strong>. Larger plenums only add transient throttle lag.</p>
+              <p>In contrast, a 1-cylinder engine only breathes for 180° out of 720°! Instantaneous suction demand is <strong>3.8&times; to 4.2&times; average flow</strong>. Without a massive plenum, the restrictor chokes instantly during the intake stroke. A single-cylinder <em>must</em> utilize a plenum of <strong>3.2&times; to 5.0&times; V<sub>d</sub></strong> (2.0–3.0 L) to act as an acoustic capacitor damping the pulse peaks.</p>
+            </article>
+
+            <article class="dossier-card">
+              <h3>4. Acoustic Wave Tuning &amp; FS Competition Strategy</h3>
+              <p>The plenum acts as an acoustic open end ($R \approx -1$). When the intake valve opens, an expansion wave travels to the plenum and reflects as a compression wave. Runner length $L$ and diameter $D$ are tuned to time the 2nd and 3rd harmonic wave arrival right before Intake Valve Closing (IVC), boosting $VE > 105\%$:</p>
+              <div class="dossier-formula">N<sub>tune</sub> = [c<sub>sound</sub> &middot; &theta;<sub>intake</sub> / (4 &middot; L<sub>eff</sub> &middot; 360°)] &middot; 60</div>
+              <p><strong>FS Competition Scoring:</strong> Endurance (275 pts) + Efficiency (100 pts) represent <strong>37.5% of all points</strong>. Autocross corner exits happen at 4,000–8,500 RPM. A "screamer" engine with narrow top-end power is slower on track than an engine optimized for a wide, high-torque geared powerband and low BSFC.</p>
+            </article>
+          </div>
+        </section>
       </div>
     </main>
   </div>
