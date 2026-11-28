@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FSAE Neural Engine Optimizer — Restrictor-First Design Studio</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">NN+1D</div>
+        <div>
+          <h1>Formula Student Neural Engine Optimizer</h1>
+          <p class="subtitle">Physics-Informed Surrogate &amp; Policy Network &middot; Restrictor-First Architecture</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="statusPill" class="status-pill status-ready">Ready</span>
+        <button id="btnCompare" class="btn btn-secondary" title="Optimize and compare 1-cyl, 2-cyl, and 4-cyl architectures">
+          Compare 1 vs 2 vs 4 Cyl
+        </button>
+        <button id="btnExport" class="btn btn-secondary" title="Download optimized engine design specification as JSON">
+          Export JSON
+        </button>
+        <button id="btnOptimize" class="btn btn-primary">
+          Train Neural Optimizer
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- Left Sidebar: Ruleset, Context, Objectives, Neural Architecture -->
+      <aside class="sidebar">
+        <section class="panel">
+          <h2>1. Restrictor &amp; Ruleset</h2>
+          <div class="form-group">
+            <label for="fuelSelect">Fuel &amp; Ruleset</label>
+            <select id="fuelSelect">
+              <option value="gasoline" selected>Gasoline (98 RON) &mdash; 20 mm Rule</option>
+              <option value="e85">E85 (105 RON) &mdash; 19 mm Rule</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <div class="label-row">
+              <label for="restrictorInput">Restrictor Throat Diameter</label>
+              <span id="restrictorVal" class="mono-val">20.0 mm</span>
+            </div>
+            <input id="restrictorInput" type="range" min="14" max="28" step="0.5" value="20.0" />
+            <div class="hint-row">
+              <span>Choked Ceiling (ideal):</span>
+              <span id="idealChokeVal" class="mono-val">74.5 g/s</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Cylinder Configuration</label>
+            <div class="segmented" id="cylButtons">
+              <button type="button" data-cyl="1">1-Cyl</button>
+              <button type="button" data-cyl="2">2-Cyl</button>
+              <button type="button" data-cyl="3">3-Cyl</button>
+              <button type="button" data-cyl="4" class="active">4-Cyl</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>2. Optimization Objectives</h2>
+          <div class="form-group">
+            <div class="label-row">
+              <label for="wPowerband">Geared Powerband</label>
+              <span id="wPowerbandVal" class="mono-val">45%</span>
+            </div>
+            <input id="wPowerband" type="range" min="0" max="100" step="5" value="45" />
+          </div>
+          <div class="form-group">
+            <div class="label-row">
+              <label for="wPeakPower">Peak Power</label>
+              <span id="wPeakPowerVal" class="mono-val">25%</span>
+            </div>
+            <input id="wPeakPower" type="range" min="0" max="100" step="5" value="25" />
+          </div>
+          <div class="form-group">
+            <div class="label-row">
+              <label for="wEfficiency">Endurance Efficiency (BSFC)</label>
+              <span id="wEfficiencyVal" class="mono-val">20%</span>
+            </div>
+            <input id="wEfficiency" type="range" min="0" max="100" step="5" value="20" />
+          </div>
+          <div class="form-group">
+            <div class="label-row">
+              <label for="wLightweight">Lightweight Packaging</label>
+              <span id="wLightweightVal" class="mono-val">10%</span>
+            </div>
+            <input id="wLightweight" type="range" min="0" max="100" step="5" value="10" />
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>3. Neural Network Architecture</h2>
+          <div class="nn-arch">
+            <div class="nn-block">
+              <div class="nn-title">Surrogate MLP S<sub>&phi;</sub>(x)</div>
+              <div class="nn-layers">14 &rarr; 64 &rarr; 64 &rarr; 32 &rarr; 8 (SiLU)</div>
+              <div class="nn-desc">Learns 8 coupled physics KPIs &amp; constraints; backpropagates &nabla;<sub>x</sub>L directly to design space.</div>
+            </div>
+            <div class="nn-block">
+              <div class="nn-title">Generator Policy G<sub>&theta;</sub>(c)</div>
+              <div class="nn-layers">6 &rarr; 48 &rarr; 48 &rarr; 14 (SiLU &rarr; &sigma;)</div>
+              <div class="nn-desc">Maps restrictor &amp; objective context directly to optimal geometry via end-to-end gradient ascent.</div>
+            </div>
+            <div class="nn-stats-grid">
+              <div>
+                <span class="stat-label">Trainable Weights</span>
+                <span id="statParams" class="stat-value">10,838</span>
+              </div>
+              <div>
+                <span class="stat-label">Active Samples</span>
+                <span id="statSamples" class="stat-value">&mdash;</span>
+              </div>
+              <div>
+                <span class="stat-label">Surrogate RMSE</span>
+                <span id="statRmse" class="stat-value">&mdash;</span>
+              </div>
+              <div>
+                <span class="stat-label">Solve Time</span>
+                <span id="statTime" class="stat-value">&mdash;</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Main Workspace -->
+      <div class="workspace">
+        <!-- KPI Cards -->
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Peak Power</div>
+            <div class="kpi-value" id="kpiPower">&mdash;</div>
+            <div class="kpi-sub" id="kpiPowerDelta">Baseline vs Optimized</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Geared Powerband</div>
+            <div class="kpi-value" id="kpiPowerband">&mdash;</div>
+            <div class="kpi-sub" id="kpiPowerbandDelta">Track Shift Window</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Peak Torque</div>
+            <div class="kpi-value" id="kpiTorque">&mdash;</div>
+            <div class="kpi-sub" id="kpiTorqueSub">@ RPM</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Choked Air Ceiling</div>
+            <div class="kpi-value" id="kpiChoke">&mdash;</div>
+            <div class="kpi-sub" id="kpiChokeSub">C<sub>d</sub> &amp; Diffuser C<sub>pr</sub></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Endurance BSFC</div>
+            <div class="kpi-value" id="kpiBsfc">&mdash;</div>
+            <div class="kpi-sub" id="kpiFuelMass">22 km Fuel Est.</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Engine Mass &amp; Margins</div>
+            <div class="kpi-value" id="kpiMass">&mdash;</div>
+            <div class="kpi-sub" id="kpiConstraints">Knock &middot; Piston Speed</div>
+          </div>
+        </section>
+
+        <!-- Restrictor-to-Exhaust Live Cross-Section CAD Schematic -->
+        <section class="panel schematic-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Restrictor-to-Exhaust Parametric Architecture</h2>
+              <p class="panel-sub">Airflow path left-to-right: Ambient &rarr; Venturi Restrictor &rarr; Plenum &rarr; Tuned Runner &rarr; Cylinder &rarr; Exhaust Primary</p>
+            </div>
+            <div id="feasibilityBadge" class="badge badge-ok">FEASIBLE</div>
+          </div>
+          <div id="schematicContainer" class="schematic-container"></div>
+        </section>
+
+        <!-- Charts Grid -->
+        <section class="charts-grid">
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <h3>Brake Power &amp; Torque vs RPM</h3>
+              <span class="legend-inline">
+                <i class="dot dot-opt"></i> Optimized Power
+                <i class="dot dot-base"></i> Baseline Power
+                <i class="dot dot-tq"></i> Optimized Torque
+              </span>
+            </div>
+            <canvas id="chartPowerTorque"></canvas>
+          </div>
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <h3>Restrictor Choke &amp; Plenum Pressure</h3>
+              <span class="legend-inline">
+                <i class="dot dot-air"></i> Mass Flow (g/s)
+                <i class="dot dot-pr"></i> P<sub>plenum</sub>/P<sub>0</sub>
+                <i class="dot dot-ve"></i> VE<sub>eff</sub>
+              </span>
+            </div>
+            <canvas id="chartRestrictor"></canvas>
+          </div>
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <h3>Neural Active Optimization Convergence</h3>
+              <span class="legend-inline">
+                <i class="dot dot-obj"></i> Objective Score
+                <i class="dot dot-mse"></i> Surrogate MSE
+              </span>
+            </div>
+            <canvas id="chartConvergence"></canvas>
+          </div>
+        </section>
+
+        <!-- Parameter Explorer (14 Design Variables) -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Synthesized Engine Parameters (Interactive Fine-Tuning)</h2>
+              <p class="panel-sub">Adjust any parameter manually to inspect real-time physics sensitivity against the neural optimum.</p>
+            </div>
+            <button id="btnResetOpt" class="btn btn-small">Snap Back to Neural Optimum</button>
+          </div>
+          <div id="paramGrid" class="param-grid"></div>
+        </section>
+
+        <!-- Multi-Architecture Comparison Table -->
+        <section id="comparePanel" class="panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>Cylinder Architecture Trade-Off Comparison</h2>
+              <p class="panel-sub">Independent neural optimizations starting from the same restrictor rule.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="compareTable">
+              <thead>
+                <tr>
+                  <th>Architecture</th>
+                  <th>Peak Power</th>
+                  <th>Powerband</th>
+                  <th>Peak Torque</th>
+                  <th>Displ. / Bore&times;Stroke</th>
+                  <th>Optimal Plenum</th>
+                  <th>CR &amp; Runner</th>
+                  <th>BSFC / Fuel</th>
+                  <th>Est. Mass</th>
+                  <th>Power / Mass</th>
+                  <th>Score</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
